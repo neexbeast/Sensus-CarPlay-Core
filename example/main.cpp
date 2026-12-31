@@ -37,6 +37,7 @@ extern "C" int ihu_main(void)
   wsprintfW(qdir, L"%sqml", dir);
   wsprintfW(path, L"%s\\main.qml", qdir);
 
+  begin_start(args_by_unit(&args), args.argc > 2 ? args.argv[2] : 0);
   carplay_rejoin(1);
   carplay_start();                                         /* before Qt, which takes up to ten seconds while the unit starts: the iPhone may connect meanwhile */
 
@@ -60,6 +61,7 @@ extern "C" int ihu_main(void)
   shell_qml_loaded(shell);
   LOG("[view] entering the event loop");
   int rc = QGuiApplication::exec();
+  begin_end();
   carplay_end();
   LOG("[view] exit %d", rc);
   log_sync();                                          /* the decoders are closed by now; this is for the log only */

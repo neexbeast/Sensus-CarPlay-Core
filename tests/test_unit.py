@@ -17,7 +17,8 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-STORIES = ["show", "small", "menu", "jam", "silent", "nothing", "gone", "stale", "other", "closed", "refused", "back", "busy", "leave", "own", "faster", "clock", "swipes", "broken", "early", "again", "tile", "smalltile", "rival", "connecting", "wrongplaces", "show_new", "menu_new", "leave_new", "tile_new", "other_new", "connecting_new", "wrongplaces_new",
+STORIES = ["beginworks", "begincamera", "beginnot", "beginopened", "begintile", "beginlate", "beginrefused", "beginonce", "begintwice", "beginleave",
+           "show", "small", "menu", "jam", "silent", "nothing", "gone", "stale", "other", "closed", "refused", "back", "busy", "leave", "own", "faster", "clock", "swipes", "broken", "early", "again", "tile", "smalltile", "rival", "connecting", "wrongplaces", "show_new", "menu_new", "leave_new", "tile_new", "other_new", "connecting_new", "wrongplaces_new",
            "map", "mapchip", "mapkeys", "mapslow", "mapother", "map_new", "nextphone_new", "mapdown", "maptries", "mapback", "mapwrong", "mapdeaf", "mapended", "mapbroken", "maptaken", "share", "shareknown", "shareother", "sharedown", "sharetwice", "early4", "direct", "directother", "directfew", "directstart", "sorting", "reverse", "reverse_call", "reverse_dark", "reverse_short", "reverse_end", "reverse_new", "lateword", "replug", "nextphone", "sametime", "lateend", "lastcall", "swapped", "secondchance", "fullline", "oldtouches", "camerareplug", "camerareplugsoon", "camerareplugafter", "camerareplugmoment", "stopcopy", "mapthreads", "twice", "twice_word", "queuelock"]
 STORIES += [s + unit for s in ("freedgone", "pinch", "pinchpulled", "pinchuntied", "pinchlate", "pinchother", "together", "otherleft") for unit in ("", "_new", "_30")]
 STORIES += ["freed", "freed_30", "fewslots"]
@@ -202,7 +203,7 @@ def call(fn, *args):
 work = dict.fromkeys(("wakes", "calls", "gl", "written", "uploaded", "looks", "log", "code", "redraws", "waits"), 0)      # what the program did, for speed()
 files, events, next_handle, locks, last_error, held, soon_done = {}, {}, 100, {}, 0, [], []
 abandoned = set()                       # locks that a program of the car's had when it ended
-props, links, timers, drawn, updates, tiles = {}, {}, {}, {}, 0, []
+props, links, timers, drawn, updates, tiles, full, opens = {}, {}, {}, {}, 0, [], [], None
 came, out_at, late, rows = 0, None, [], []                                   # signals on their way to the window's thread; when a picture was decoded; how long each took to be drawn
 layout = (0, 0, 0, 0, 0, 0, 0)
 running, free_mb = ["nk.exe", "QtArbiter.exe", "DiPO.exe", EXE], 2000
@@ -392,6 +393,8 @@ def on_call(_uc, at, _size, _):
     elif n == "GetProcAddressW": r = stub(wstr(arg(1)))
     elif n == "??_FIPI_ExternalInterface@@QAAXXZ": uc.mem_write(arg(0), b"\1" * 0x600); Car.interface = arg(0)
     elif n == "?GetInstance@IPI_ExternalInterface@@KAPAV1@XZ": r = Car.interface
+    elif n.startswith("??0NString@"): w32(arg(0), arg(1)); r = arg(0)
+    elif n.startswith("?RequestActivateQtApplication@"): assert Car.interface, "IPILib without its object: the program would end here"; full.append(wstr(u32(arg(0)))); r = 0; opens and soon_done.append((now + 300, opens))
     elif n == "CreateToolhelp32Snapshot": r = handle([list(enumerate(running)), 0])
     elif n in ("Process32First", "Process32Next"):
         have, i = s = files[arg(0)]
@@ -1275,12 +1278,12 @@ def check(what, ok, detail=""):
     if not ok: fails.append(what)
 
 
-def start(before=lambda: None, arguments=""):
+def start(before=lambda: None, arguments="", by=0):
     global gui, layout
     os.makedirs(real("\\HDD7\\Qt"));
     for old in ("SD2#APL#DiPO.exe", "programs.txt", "copy-0001.log"): put(HOME + "data\\out\\" + old, b"old")
     layout = (8, 320, 748, 576, 8, 499, 3)
-    cmd = alloc(256 + 2 * len(arguments)); wput(cmd, '0x00000004 %s "" "" 0:3:1:0:0x0a:2' % APP_ID + arguments)
+    cmd = alloc(256 + 2 * len(arguments)); wput(cmd, '0x00000004 %s "" "" %d:3:1:0:0x0a:2' % (APP_ID, by) + arguments)
     Car.begin(); before()
     gui = Thread(base + entry, (1, 0, cmd), "first thread")
     check(EXE + " starts", run(gui) == "exec")
@@ -3054,6 +3057,78 @@ def early4():
     end_it(); check("an orderly end is not taken for one that the map has caused", not [f for f in os.listdir(real(HOME + "data")) if f.startswith(("map-try", "key-try"))], os.listdir(real(HOME + "data")))
 
 
+def exits():
+    """as end_it(), but the program's other threads are gone with it, as on the unit. Gives how long it took"""
+    global came, updates
+    timers.clear(); threads.append(gui); gui.wake, gui.then, then = now, lambda: 0, now
+    while gui in threads and now - then < 20000: advance(1)
+    took = now - then
+    for x in (threads, pending, born, held): x.clear()
+    came = updates = 0; advance(1000); return took
+
+
+def with_car(size=True, by=1, marks=("open-with-car",)):
+    """the unit has started the app again: closed on the home screen"""
+    global layout
+    for m in marks: put(HOME + "data\\" + m)
+    def before(): global layout; layout = (0, 0, 0, 0, 0, 0, 2)
+    start(before=before, by=by); full.clear()
+
+
+def kept_marks(): return sorted(f for f in os.listdir(real(HOME + "data")) if f.startswith("open-"))
+
+
+def beginworks():
+    with_car(); check("the page says that it is on", props["begins"] == 1, props); advance(4000); check("no iPhone: nothing is asked for", not full, full)
+    Car.connect(); advance(2500); check("the iPhone has just come", not full, full)
+    global opens; opens = lambda: place(3)
+    check("then the unit is asked to open it, once", until(lambda: full, 6000) and full == [APP_ID], full); check("with a mark on the disk", kept_marks() == ["open-try", "open-with-car"], kept_marks())
+    until(lambda: props["layoutState"] == 3, 3000); advance(500); check("the tile is open, as after a tap", props["layoutState"] == 3, props); place(4); press(2, 1); check("CarPlay is there", until(lambda: props["live"] == 2 and props["pictureHeight"] == 856, 9000), props)
+    advance(32000); check("it goes well: the mark goes", kept_marks() == ["open-with-car"], kept_marks())
+    place(3); advance(1000); place(2); advance(20000); check("closed again: not a second time in this start", len(full) == 1, full)
+
+
+def begincamera():
+    """as in the log of a car: the camera is on from the start, and the iPhone connects meanwhile"""
+    with_car(); Car.menu(0); Car.connect(); advance(20000); check("the camera has the screen: nothing is asked for", not full, full)
+    Car.menu(Car.OTHER); advance(4000); check("nor in the seconds after it", not full, full); check("then it is", until(lambda: full, 4000), full); place(4); advance(1000)
+
+
+def beginnot():
+    with_car(marks=()); Car.connect(); advance(15000); check("not turned on: nothing is asked for", not full and props["begins"] == 0, (full, props))
+    press(20, 1); check("turned on: that is kept", kept_marks() == ["open-with-car"], kept_marks()); advance(15000); check("and counts from the next start", not full and props["begins"] == 1, (full, props))
+    press(20, 0); advance(500); check("turned off", not kept_marks() and props["begins"] == 0, (kept_marks(), props))
+
+
+def beginopened():
+    with_car(by=0); Car.connect(); advance(15000); check("somebody has opened the app: nothing is asked for", not full, full)
+
+
+def begintile():
+    with_car(); place(3); advance(500); place(2); Car.connect(); advance(15000); check("the tile was opened before: nothing is asked for", not full, full)
+
+
+def beginlate():
+    with_car(); advance(118000); Car.connect(); advance(15000); check("the iPhone comes two minutes later: it does not take the screen", not full, full)
+
+
+def beginrefused():
+    with_car(); Car.connect(); check("asked for", until(lambda: full, 9000), full); advance(50000)
+    check("the unit does not open it: asked for once only, and no mark stays", len(full) == 1 and kept_marks() == ["open-with-car"], (full, kept_marks()))
+
+
+def beginonce():
+    with_car(marks=("open-with-car", "open-try")); Car.connect(); advance(15000); check("the last start ended badly: this one goes without, and stays on", not full and props["begins"] == 1 and kept_marks() == ["open-try-2", "open-with-car"], (full, props, kept_marks()))
+
+
+def begintwice():
+    with_car(marks=("open-with-car", "open-try", "open-try-2")); Car.connect(); advance(15000); check("twice: it is off, and the page says so", not full and props["begins"] == -1 and not kept_marks(), (full, props, kept_marks()))
+
+
+def beginleave():
+    with_car(); Car.connect(); check("asked for", until(lambda: full, 9000), full); place(4); advance(2000); exits(); check("closed soon after: that is no bad end", kept_marks() == ["open-with-car"], kept_marks())
+
+
 def counting():
     """how much the program does for each picture, and for each second without one: read by test_speed.py. Counts, not times: the same on every PC"""
     def code(_uc, _at, size, _): work["code"] += size
@@ -3095,5 +3170,5 @@ broken = [hex(a) for a, n in sizes.items() if bytes(uc.mem_read(a + n, 16)) != b
 check("no write behind a block of memory", not broken, broken)
 errors = [x for x in the_log().splitlines() if "ERROR" in x or " there is no " in x]
 if VERBOSE: print(the_log())
-check("no errors in the log but those expected", STORY in ("adapteralways", "drawncut", "drawnturn", "drawnpile", "drawnfails", "mapslow", "mapwrong", "mapdeaf", "mapother", "mapdown", "maptries", "mapdriver", "sharedown", "sharetwice", "directstart", "broken", "silent", "busy", "lastcall", "secondchance", "nothing", "gone", "stale", "other", "wrongplaces", "pinchother", "closed", "refused", "race", "race2", "toolate", "slow", "strange", "nolist", "notjoined", "nokey", "camerafirst", "covered", "notmade", "reverse_late", "rejoinpending", "rejoinsilent", "rejoinmutekept", "rejoinendjam", "rejoinlost", "rejointired", "rejoinmend", "rejoinmend2", "reverse_jam", "rejoinjam", "beginjam", "beginlost", "crossed") or CASE == "map_new" or not errors, errors)
+check("no errors in the log but those expected", STORY in ("beginonce", "begintwice", "beginrefused", "adapteralways", "drawncut", "drawnturn", "drawnpile", "drawnfails", "mapslow", "mapwrong", "mapdeaf", "mapother", "mapdown", "maptries", "mapdriver", "sharedown", "sharetwice", "directstart", "broken", "silent", "busy", "lastcall", "secondchance", "nothing", "gone", "stale", "other", "wrongplaces", "pinchother", "closed", "refused", "race", "race2", "toolate", "slow", "strange", "nolist", "notjoined", "nokey", "camerafirst", "covered", "notmade", "reverse_late", "rejoinpending", "rejoinsilent", "rejoinmutekept", "rejoinendjam", "rejoinlost", "rejointired", "rejoinmend", "rejoinmend2", "reverse_jam", "rejoinjam", "beginjam", "beginlost", "crossed") or CASE == "map_new" or not errors, errors)
 sys.exit(1 if fails else 0)

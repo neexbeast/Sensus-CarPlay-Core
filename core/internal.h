@@ -115,6 +115,8 @@ void memory_unmap(u8 *va);
 void piece_end(piece *p);
 void display_crashed(void);                            /* the car's own picture back, before anything else */
 void display_show(int what);
+extern volatile int carplay_free;                      /* 1: neither the camera nor a call, a message or the car's own CarPlay has the screen, by the menu's last word */
+int ipi_ready(HANDLE ipi);                             /* IPILib.dll can be called */
 
 /* ---- display30.c ---- */
 int display30_run(const volatile int *wanted, int what);

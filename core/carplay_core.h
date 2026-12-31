@@ -78,6 +78,14 @@ void screen_hole(int x, int y, int r);                 /* a round place left out
 extern void (*volatile video_came)(void);              /* called for each decoded picture, on the decoder's thread: only pass a signal on */
 extern volatile unsigned video_pictures, screen_drawn; /* how many have been decoded, and drawn */
 
+/* ---- CarPlay opens by itself after the car has started. Off until you ask for it. Call begin_start before Qt, begin_beat five times a second ---- */
+enum { BEGIN_STOPPED = -1, BEGIN_OFF, BEGIN_ON };      /* STOPPED: it ended badly twice in a row, and is off */
+extern volatile int begin_state;
+void begin_start(int by_the_unit, const char *id);     /* 1: the unit has started the app by itself; "0x000000DC", as the unit gives it: see example/args.h */
+void begin_choose(int on);                             /* from the car's next start on. Remembered */
+void begin_beat(int place);                            /* place: the unit's layoutState. The unit is asked to open the app; your page then goes to full view as after a tap on the tile */
+void begin_end(void);                                  /* the app ends as it should */
+
 /* ---- two fingers on the picture in full view: zoom, where the iPhone's app has that (Apple Maps from iOS 26 on). Off until you ask for it;
  * from the iPhone's next connection on. Works in a car with an IHU 3.2. If CarPlay takes no touches with it, turn it off and connect the iPhone again. ---- */
 enum {

@@ -29,18 +29,26 @@ void touch_gone(void) { area_was[2] = 0; }
 typedef struct { u32 finger, time, down, x, y; } touch;
 
 /* IPILib needs its one IPI_ExternalInterface in the process and does not look whether it is there; without it the program ends at the first tap. */
-static int (*finger_call(void))(BYTE, const u32 *, u32)
+int ipi_ready(HANDLE ipi)                              /* from more than one thread */
 {
   static u32 room[512];                                /* 0x600 bytes are enough for it */
-  HANDLE ipi = dll_load("IPILib.dll");
+  static volatile int making;
   void *(*have)(void) = dll_function(ipi, "?GetInstance@IPI_ExternalInterface@@KAPAV1@XZ");
   void (*make)(void *) = dll_function(ipi, "??_FIPI_ExternalInterface@@QAAXXZ");
-  int (*name)(BYTE, const u32 *, u32) = dll_function(ipi, "?NotifyTouchEvent@IPI_DiPO@@SA?AW4IPI_RESULT@@EPAKK@Z");
-  if (!have || !make || !name) return 0;
-  log_sync();
+  if (!have || !make) return 0;
+  while (__sync_lock_test_and_set(&making, 1)) Sleep(10);
   if (!have()) make(room);
+  __sync_lock_release(&making);
   LOG("[touch] IPILib's object: %x", (u32)have());
-  return have() ? name : 0;
+  return have() != 0;
+}
+static int (*finger_call(void))(BYTE, const u32 *, u32)
+{
+  HANDLE ipi = dll_load("IPILib.dll");
+  int (*name)(BYTE, const u32 *, u32) = dll_function(ipi, "?NotifyTouchEvent@IPI_DiPO@@SA?AW4IPI_RESULT@@EPAKK@Z");
+  if (!name) return 0;
+  log_sync();
+  return ipi_ready(ipi) ? name : 0;
 }
 
 /* The times are the lowest 16 bits of the unit's clock and begin anew every 65.5 seconds: here they are made whole. Compared as they

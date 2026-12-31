@@ -26,6 +26,7 @@ volatile int carplay_ending, carplay_where;
 static volatile int wanted, may_under;                 /* from the page */
 
 static inline const picture_way *its_way(void) { return dipo_at->kind->way; }
+volatile int carplay_free;
 int carplay_waits(void) { return its_way()->waits(); }
 int carplay_wanted_full(void) { return !carplay_ending && wanted && carplay_where == PLACE_FULL; }
 
@@ -43,7 +44,7 @@ int carplay_look(void)
   static u32 told[4] = { 99, 99, 99, 99 };
   static int refused;                                  /* this DiPO.exe cannot be written: the page says that it is out of reach */
   if (!dipo_read()) {                                  /* the next one may be written, and has a list of its own */
-    refused = 0;
+    refused = 0; carplay_free = 0;
     if (dipo_at->kind->told_forget) dipo_at->kind->told_forget(1);
     return 0;
   }
@@ -57,6 +58,7 @@ int carplay_look(void)
   if (size < 0) refused = 1;
   if (refused) size = size_wish = 0;
   carplay_size = size;
+  carplay_free = (dipo.status == SAID_OTHER || dipo.status == SAID_MEDIA) && !turn_is_lent();
   carplay_link = refused ? LINK_CLOSED : dipo.session == 3 || dipo.session == 4 ? LINK_PHONE : LINK_READY;
   return 1;
 }

@@ -10,6 +10,9 @@
 #define ARGS_MAX 16
 typedef struct { int argc; char *argv[ARGS_MAX + 1]; char text[1024]; } prog_args;
 
+/* The last argument begins with "1:" when the unit has started the app by itself, and with "0:" when somebody has opened it (mazzarin, on an IHU 3.0; the first also in four logs of a 3.2) */
+static inline int args_by_unit(const prog_args *a) { return a->argc > 5 && a->argv[5][0] == '1' && a->argv[5][1] == ':'; }
+
 static inline void args_get(prog_args *a)
 {
   static wchar_t path[260];

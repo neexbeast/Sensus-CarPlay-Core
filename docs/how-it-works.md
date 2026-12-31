@@ -24,6 +24,7 @@ In the core each job has one file, and only that file knows its details:
 | [core/turn.c](../core/turn.c) | whose the screen is: the only place that changes it. Each change is in the log with its reason |
 | [core/ring.c](../core/ring.c) | the stream |
 | [core/touch.c](../core/touch.c) | touches |
+| [core/begin.c](../core/begin.c) | CarPlay opens by itself after the car has started. Off until an app asks for it |
 | [core/car32.c](../core/car32.c), [core/car30.c](../core/car30.c) | what is different on an IHU 3.2 and on a 3.0, behind one form: [core/car.h](../core/car.h) |
 | [core/marks.c](../core/marks.c) | what one start of the app leaves for the next |
 | [core/carplay.c](../core/carplay.c) | the thread that has them do it. A round is a row of steps: look, begin, does it go on, what does the menu say, ask, read, watch |
